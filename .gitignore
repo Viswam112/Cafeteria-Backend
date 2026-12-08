@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+src/generated/
+data/
+logs/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+certs/

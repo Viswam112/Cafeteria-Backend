@@ -1,0 +1,195 @@
+// Prisma schema for the MQTT -> PostgreSQL ingestion service.
+// Datasource URL is configured in prisma.config.ts (Prisma 7).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Every MQTT message received from the broker. The original payload is always preserved
+/// in raw_payload (UTF-8 text or base64 for binary payloads, see raw_encoding).
+model MqttMessage {
+  /// Generated at reception time (UUIDv7, time ordered). Also used as the idempotency key
+  /// when spooled messages are replayed after a crash.
+  id               String            @id @db.Uuid
+  topic            String
+  deviceId         String?           @map("device_id")
+  /// Parsed JSON payload when the payload is valid JSON, otherwise NULL.
+  payload          Json?             @db.JsonB
+  /// Original payload, byte-for-byte recoverable.
+  rawPayload       String            @map("raw_payload")
+  /// 'utf8' when raw_payload is the decoded text, 'base64' for binary payloads.
+  rawEncoding      String            @default("utf8") @map("raw_encoding") @db.VarChar(16)
+  /// json | text | binary | empty
+  payloadFormat    String            @map("payload_format") @db.VarChar(16)
+  payloadSize      Int               @map("payload_size")
+  messageType      String?           @map("message_type") @db.VarChar(128)
+  qos              Int               @db.SmallInt
+  retained         Boolean           @default(false)
+  receivedAt       DateTime          @map("received_at") @db.Timestamptz(3)
+  deviceTimestamp  DateTime?         @map("device_timestamp") @db.Timestamptz(3)
+  /// processed | processed_with_warnings | raw_only | invalid_payload | unauthorized_device |
+  /// unknown_device | failed
+  processingStatus String            @map("processing_status") @db.VarChar(32)
+  processingError  String?           @map("processing_error")
+  /// SHA-256 of (device or topic, payload message id) when the payload carries a reliable
+  /// message identifier. Unique => duplicate deliveries are stored only once.
+  dedupKey         String?           @unique @map("dedup_key") @db.VarChar(64)
+  persistAttempts  Int               @default(1) @map("persist_attempts")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  telemetry        DeviceTelemetry[]
+  counterStatus    CounterStatus[]
+  occupancy        CafeteriaOccupancy?
+  entranceCounts   EntranceCount[]
+
+  @@index([deviceId, receivedAt(sort: Desc)], map: "mqtt_messages_device_id_received_at_idx")
+  @@index([topic, receivedAt(sort: Desc)], map: "mqtt_messages_topic_received_at_idx")
+  @@index([receivedAt(sort: Desc)], map: "mqtt_messages_received_at_idx")
+  @@index([deviceTimestamp], map: "mqtt_messages_device_timestamp_idx")
+  @@index([processingStatus, receivedAt(sort: Desc)], map: "mqtt_messages_status_received_at_idx")
+  @@map("mqtt_messages")
+}
+
+/// Registry of known / discovered devices.
+model Device {
+  id                 String    @id @default(uuid()) @db.Uuid
+  deviceId           String    @unique @map("device_id") @db.VarChar(128)
+  deviceName         String?   @map("device_name") @db.VarChar(255)
+  deviceType         String?   @map("device_type") @db.VarChar(128)
+  lastSeenAt         DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  /// online | offline | unknown | any status string reported by the device
+  connectionStatus   String    @default("unknown") @map("connection_status") @db.VarChar(32)
+  /// Only authorized devices get normalized telemetry and are visible to non-admin API users.
+  authorized         Boolean   @default(false)
+  /// discovered (seen on the broker) | auto (auto-authorized) | manual (registered via API)
+  registrationSource String    @default("discovered") @map("registration_source") @db.VarChar(16)
+  metadata           Json      @default("{}") @db.JsonB
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([lastSeenAt(sort: Desc)], map: "devices_last_seen_at_idx")
+  @@index([authorized], map: "devices_authorized_idx")
+  @@map("devices")
+}
+
+/// Normalized telemetry extracted from messages. All measurements are optional.
+model DeviceTelemetry {
+  id             String      @id @db.Uuid
+  deviceId       String      @map("device_id") @db.VarChar(128)
+  messageId      String      @map("message_id") @db.Uuid
+  message        MqttMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  temperature    Float?
+  humidity       Float?
+  latitude       Float?
+  longitude      Float?
+  speed          Float?
+  batteryLevel   Float?      @map("battery_level")
+  additionalData Json        @default("{}") @map("additional_data") @db.JsonB
+  recordedAt     DateTime    @map("recorded_at") @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([deviceId, recordedAt(sort: Desc)], map: "device_telemetry_device_id_recorded_at_idx")
+  @@index([messageId], map: "device_telemetry_message_id_idx")
+  @@index([recordedAt(sort: Desc)], map: "device_telemetry_recorded_at_idx")
+  @@map("device_telemetry")
+}
+
+/// Food-counter queue length and status, one row per counter per message
+/// (payload keys "<Counter>Q" and "<Counter>T").
+model CounterStatus {
+  id         BigInt      @id @default(autoincrement())
+  messageId  String      @map("message_id") @db.Uuid
+  message    MqttMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  deviceId   String?     @map("device_id") @db.VarChar(128)
+  counter    String      @db.VarChar(64)
+  queueCount Int?        @map("queue_count")
+  status     String?     @db.VarChar(128)
+  recordedAt DateTime    @map("recorded_at") @db.Timestamptz(3)
+
+  @@index([deviceId, recordedAt(sort: Desc)], map: "counter_status_device_id_recorded_at_idx")
+  @@index([counter, recordedAt(sort: Desc)], map: "counter_status_counter_recorded_at_idx")
+  @@index([recordedAt(sort: Desc)], map: "counter_status_recorded_at_idx")
+  @@index([messageId], map: "counter_status_message_id_idx")
+  @@map("counter_status")
+}
+
+/// Cafeteria total occupancy, one row per occupancy message (payload key "Total_Occupancy").
+model CafeteriaOccupancy {
+  messageId      String      @id @map("message_id") @db.Uuid
+  message        MqttMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  deviceId       String?     @map("device_id") @db.VarChar(128)
+  totalOccupancy Int         @map("total_occupancy")
+  recordedAt     DateTime    @map("recorded_at") @db.Timestamptz(3)
+
+  @@index([deviceId, recordedAt(sort: Desc)], map: "cafeteria_occupancy_device_id_recorded_at_idx")
+  @@index([recordedAt(sort: Desc)], map: "cafeteria_occupancy_recorded_at_idx")
+  @@map("cafeteria_occupancy")
+}
+
+/// Cumulative in/out people counts per entrance, one row per entrance per occupancy message
+/// (payload keys "<Entrance>_in" / "<Entrance>_out").
+model EntranceCount {
+  id         BigInt      @id @default(autoincrement())
+  messageId  String      @map("message_id") @db.Uuid
+  message    MqttMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  deviceId   String?     @map("device_id") @db.VarChar(128)
+  entrance   String      @db.VarChar(64)
+  countIn    Int?        @map("count_in")
+  countOut   Int?        @map("count_out")
+  recordedAt DateTime    @map("recorded_at") @db.Timestamptz(3)
+
+  @@index([deviceId, entrance, recordedAt(sort: Desc)], map: "entrance_counts_device_id_entrance_recorded_at_idx")
+  @@index([entrance, recordedAt(sort: Desc)], map: "entrance_counts_entrance_recorded_at_idx")
+  @@index([recordedAt(sort: Desc)], map: "entrance_counts_recorded_at_idx")
+  @@index([messageId], map: "entrance_counts_message_id_idx")
+  @@map("entrance_counts")
+}
+
+/// A cafeteria shown on the dashboard. Live and historical figures come from the BMS tables
+/// (counter_status, cafeteria_occupancy, entrance_counts) rows of `device_id`.
+/// `config` holds the dashboard layout: counters, gates, zones, floor plan.
+model Cafeteria {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String   @db.VarChar(255)
+  location   String   @default("") @db.VarChar(255)
+  totalSeats Int      @map("total_seats")
+  deviceId   String?  @map("device_id") @db.VarChar(128)
+  config     Json     @default("{}")
+  createdBy  String?  @map("created_by") @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([deviceId], map: "cafeterias_device_id_idx")
+  @@map("cafeterias")
+}
+
+/// Dashboard user. Passwords are stored as scrypt hashes; login issues an API JWT.
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(320)
+  name         String    @db.VarChar(255)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  role         String    @default("viewer") @db.VarChar(16)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+
+  @@map("users")
+}
+
+/// Topic subscriptions added at runtime through the admin API (in addition to MQTT_TOPICS).
+model MqttSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  topic     String   @unique
+  qos       Int      @default(1) @db.SmallInt
+  enabled   Boolean  @default(true)
+  createdBy String?  @map("created_by") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("mqtt_subscriptions")
+}
