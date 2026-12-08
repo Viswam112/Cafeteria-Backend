@@ -528,8 +528,8 @@ flowchart TD
 ### 11.1 Device id resolution (first match wins)
 
 1. `DEVICE_ID_TOPIC_MAP` exact topic → fixed id. Production: `BMS-TEST=Cafeteria_Counter_Status`, because the cafeteria topic has no id level.
-2. `DEVICE_ID_TOPIC_PATTERNS`, for example `schoolkit/transport/{deviceId}/location`.
-3. First `+` level of a matching subscription (`devices/+/telemetry` + `devices/BUS001/telemetry` → `BUS001`).
+2. `DEVICE_ID_TOPIC_PATTERNS`, for example `bms/cafeteria/{deviceId}/telemetry`.
+3. First `+` level of a matching subscription (`devices/+/telemetry` + `devices/CAFE001/telemetry` → `CAFE001`).
 4. Payload field from `DEVICE_ID_PAYLOAD_FIELDS` (default `deviceId`, `device_id`, `deviceID`).
 
 Candidates that fail `DEVICE_ID_REGEX` are skipped with an issue. A topic/payload mismatch is recorded as a warning, and the topic value is used.
