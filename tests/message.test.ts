@@ -54,16 +54,16 @@ describe('end-to-end message ingestion (real broker -> PostgreSQL)', () => {
   });
 
   it('stores a valid JSON GPS message with normalized telemetry', async () => {
-    const payload = { deviceId: 'BUS001', latitude: 17.385, longitude: 78.486, speed: 35.5, timestamp: '2026-12-03T10:30:00Z' };
-    await pub.publishAsync('devices/BUS001/telemetry', JSON.stringify(payload), { qos: 1 });
+    const payload = { deviceId: 'CAFE001', latitude: 17.385, longitude: 78.486, speed: 35.5, timestamp: '2026-12-03T10:30:00Z' };
+    await pub.publishAsync('devices/CAFE001/telemetry', JSON.stringify(payload), { qos: 1 });
 
     const [row] = await waitFor(async () => {
-      const r = await messagesFor('BUS001');
+      const r = await messagesFor('CAFE001');
       return r.length ? r : null;
     });
     expect(row).toMatchObject({
-      topic: 'devices/BUS001/telemetry',
-      device_id: 'BUS001',
+      topic: 'devices/CAFE001/telemetry',
+      device_id: 'CAFE001',
       payload,
       raw_payload: JSON.stringify(payload),
       raw_encoding: 'utf8',
@@ -78,7 +78,7 @@ describe('end-to-end message ingestion (real broker -> PostgreSQL)', () => {
 
     const telemetry = await query('SELECT * FROM device_telemetry WHERE message_id = $1', [row!.id]);
     expect(telemetry).toHaveLength(1);
-    expect(telemetry[0]).toMatchObject({ device_id: 'BUS001', latitude: 17.385, longitude: 78.486, speed: 35.5, temperature: null });
+    expect(telemetry[0]).toMatchObject({ device_id: 'CAFE001', latitude: 17.385, longitude: 78.486, speed: 35.5, temperature: null });
   });
 
   it('stores non-JSON text payloads raw', async () => {

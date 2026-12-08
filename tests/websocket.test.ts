@@ -62,22 +62,22 @@ describe('WebSocket real-time events', () => {
     const byDevice = await wsClient(`${wsBase}/ws?token=${app.token('viewer')}`);
     const byTopic = await wsClient(`${wsBase}/ws?token=${app.token('viewer')}`);
     const nothing = await wsClient(`${wsBase}/ws?token=${app.token('viewer')}`);
-    byDevice.send({ action: 'subscribe', deviceIds: ['BUS001'] });
+    byDevice.send({ action: 'subscribe', deviceIds: ['CAFE001'] });
     byTopic.send({ action: 'subscribe', topics: ['devices/+/status'] });
     await waitFor(() => byDevice.events.find((e) => e.event === 'subscribed'));
     await waitFor(() => byTopic.events.find((e) => e.event === 'subscribed'));
 
     await pub.publishAsync(
-      'devices/BUS001/telemetry',
-      JSON.stringify({ deviceId: 'BUS001', latitude: 17.385, longitude: 78.486, speed: 35.5, timestamp: '2026-12-03T10:30:00Z' }),
+      'devices/CAFE001/telemetry',
+      JSON.stringify({ deviceId: 'CAFE001', latitude: 17.385, longitude: 78.486, speed: 35.5, timestamp: '2026-12-03T10:30:00Z' }),
       { qos: 1 },
     );
     await pub.publishAsync('devices/OTHER/status', JSON.stringify({ status: 'online' }), { qos: 1 });
 
     const [event] = await waitFor(() => (byDevice.messages().length ? byDevice.messages() : null));
     expect(event).toMatchObject({
-      deviceId: 'BUS001',
-      topic: 'devices/BUS001/telemetry',
+      deviceId: 'CAFE001',
+      topic: 'devices/CAFE001/telemetry',
       latitude: 17.385,
       longitude: 78.486,
       speed: 35.5,
@@ -96,10 +96,10 @@ describe('WebSocket real-time events', () => {
     expect(byTopic.messages()).toHaveLength(1);
     expect(nothing.messages()).toHaveLength(0);
 
-    byDevice.send({ action: 'unsubscribe', deviceIds: ['BUS001'] });
+    byDevice.send({ action: 'unsubscribe', deviceIds: ['CAFE001'] });
     await waitFor(() => byDevice.events.filter((e) => e.event === 'subscribed').length === 2);
-    await pub.publishAsync('devices/BUS001/telemetry', JSON.stringify({ speed: 1 }), { qos: 1 });
-    await waitFor(async () => (await countRows('mqtt_messages', "device_id = 'BUS001'")) === 2);
+    await pub.publishAsync('devices/CAFE001/telemetry', JSON.stringify({ speed: 1 }), { qos: 1 });
+    await waitFor(async () => (await countRows('mqtt_messages', "device_id = 'CAFE001'")) === 2);
     await delay(200);
     expect(byDevice.messages()).toHaveLength(1);
 

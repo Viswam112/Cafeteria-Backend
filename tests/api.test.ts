@@ -149,9 +149,9 @@ describe('REST API', () => {
 
   it('hides unauthorized devices from viewers and lets admins manage them', async () => {
     await seed('BLOCK1', 1);
-    const patch = await api(app.baseUrl, '/api/devices/BLOCK1', { token: admin, method: 'PATCH', body: { authorized: false, deviceName: 'Bus 1' } });
+    const patch = await api(app.baseUrl, '/api/devices/BLOCK1', { token: admin, method: 'PATCH', body: { authorized: false, deviceName: 'Block 1 Sensor' } });
     expect(patch.status).toBe(200);
-    expect(patch.body.data).toMatchObject({ authorized: false, deviceName: 'Bus 1' });
+    expect(patch.body.data).toMatchObject({ authorized: false, deviceName: 'Block 1 Sensor' });
     expect((await api(app.baseUrl, '/api/devices/BLOCK1', { token: viewer })).status).toBe(404);
     expect((await api(app.baseUrl, '/api/devices/BLOCK1', { token: admin })).status).toBe(200);
     expect((await api(app.baseUrl, '/api/devices?authorized=false', { token: admin })).body.pagination.total).toBe(1);
@@ -161,9 +161,9 @@ describe('REST API', () => {
     await waitFor(async () => (await countRows('mqtt_messages', "device_id = 'BLOCK1' AND processing_status = 'unauthorized_device'")) === 1);
     expect(await countRows('device_telemetry', "device_id = 'BLOCK1'")).toBe(1);
 
-    const created = await api(app.baseUrl, '/api/devices', { token: admin, method: 'POST', body: { deviceId: 'NEW-REG', deviceType: 'bus', metadata: { route: 7 } } });
+    const created = await api(app.baseUrl, '/api/devices', { token: admin, method: 'POST', body: { deviceId: 'NEW-REG', deviceType: 'occupancy-sensor', metadata: { floor: 1 } } });
     expect(created.status).toBe(201);
-    expect(created.body.data).toMatchObject({ deviceId: 'NEW-REG', authorized: true, registrationSource: 'manual', metadata: { route: 7 } });
+    expect(created.body.data).toMatchObject({ deviceId: 'NEW-REG', authorized: true, registrationSource: 'manual', metadata: { floor: 1 } });
     expect((await api(app.baseUrl, '/api/devices', { token: admin, method: 'POST', body: { deviceId: 'NEW-REG' } })).status).toBe(409);
     expect((await api(app.baseUrl, '/api/devices', { token: viewer, method: 'POST', body: { deviceId: 'X1' } })).status).toBe(403);
   });
@@ -196,22 +196,22 @@ describe('REST API', () => {
     expect((await api(app.baseUrl, '/api/mqtt/subscriptions', { token: admin, method: 'POST', body: { topic: '$SYS/#' } })).status).toBe(403);
     expect((await api(app.baseUrl, '/api/mqtt/subscriptions', { token: admin, method: 'POST', body: { topic: 'devices/+/telemetry' } })).status).toBe(409);
 
-    const add = await api(app.baseUrl, '/api/mqtt/subscriptions', { token: admin, method: 'POST', body: { topic: 'schoolkit/transport/+/location', qos: 1 } });
+    const add = await api(app.baseUrl, '/api/mqtt/subscriptions', { token: admin, method: 'POST', body: { topic: 'bms/cafeteria/+/telemetry', qos: 1 } });
     expect(add.status).toBe(201);
-    expect(add.body.data).toMatchObject({ topic: 'schoolkit/transport/+/location', status: 'active', source: 'database' });
+    expect(add.body.data).toMatchObject({ topic: 'bms/cafeteria/+/telemetry', status: 'active', source: 'database' });
 
-    await pub.publishAsync('schoolkit/transport/BUS77/location', JSON.stringify({ lat: 17.4, lng: 78.5 }), { qos: 1 });
-    await waitFor(async () => (await countRows('device_telemetry', "device_id = 'BUS77'")) === 1);
+    await pub.publishAsync('bms/cafeteria/CAFE77/telemetry', JSON.stringify({ lat: 17.4, lng: 78.5 }), { qos: 1 });
+    await waitFor(async () => (await countRows('device_telemetry', "device_id = 'CAFE77'")) === 1);
 
     const list = await api(app.baseUrl, '/api/mqtt/subscriptions', { token: viewer });
-    expect(list.body.data.map((s: { topic: string }) => s.topic)).toContain('schoolkit/transport/+/location');
+    expect(list.body.data.map((s: { topic: string }) => s.topic)).toContain('bms/cafeteria/+/telemetry');
 
-    const del = await api(app.baseUrl, `/api/mqtt/subscriptions?topic=${encodeURIComponent('schoolkit/transport/+/location')}`, { token: admin, method: 'DELETE' });
+    const del = await api(app.baseUrl, `/api/mqtt/subscriptions?topic=${encodeURIComponent('bms/cafeteria/+/telemetry')}`, { token: admin, method: 'DELETE' });
     expect(del.status).toBe(204);
     expect((await api(app.baseUrl, `/api/mqtt/subscriptions?topic=${encodeURIComponent('devices/+/telemetry')}`, { token: admin, method: 'DELETE' })).status).toBe(409);
-    await pub.publishAsync('schoolkit/transport/BUS77/location', JSON.stringify({ lat: 1, lng: 1 }), { qos: 1 });
+    await pub.publishAsync('bms/cafeteria/CAFE77/telemetry', JSON.stringify({ lat: 1, lng: 1 }), { qos: 1 });
     await new Promise((r) => setTimeout(r, 500));
-    expect(await countRows('mqtt_messages', "device_id = 'BUS77'")).toBe(1);
+    expect(await countRows('mqtt_messages', "device_id = 'CAFE77'")).toBe(1);
   });
 
   it('applies the CORS allowlist', async () => {

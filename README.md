@@ -194,9 +194,9 @@ offer to reset the database when it detects drift.
 ```bash
 curl -X POST http://localhost:3000/api/mqtt/subscriptions \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{"topic":"schoolkit/transport/+/location","qos":1}'
+  -d '{"topic":"bms/cafeteria/+/telemetry","qos":1}'
 
-curl -X DELETE "http://localhost:3000/api/mqtt/subscriptions?topic=schoolkit%2Ftransport%2F%2B%2Flocation" \
+curl -X DELETE "http://localhost:3000/api/mqtt/subscriptions?topic=bms%2Fcafeteria%2F%2B%2Ftelemetry" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -205,8 +205,8 @@ are always refused.
 
 **Device id resolution** (first match wins):
 
-1. `DEVICE_ID_TOPIC_PATTERNS`, for example `schoolkit/transport/{deviceId}/location`.
-2. The first `+` level of the matching subscription (`devices/+/telemetry` + `devices/BUS001/telemetry` → `BUS001`).
+1. `DEVICE_ID_TOPIC_PATTERNS`, for example `bms/cafeteria/{deviceId}/telemetry`.
+2. The first `+` level of the matching subscription (`devices/+/telemetry` + `devices/CAFE001/telemetry` → `CAFE001`).
 3. A payload field from `DEVICE_ID_PAYLOAD_FIELDS` (`deviceId`, `device_id`, `deviceID`).
 
 The topic value wins over the payload, because broker ACLs can enforce topics but nothing
@@ -250,8 +250,8 @@ topic like `sensors/S1/temperature` is mapped to that field. All other fields ar
 
 ```powershell
 npx mqtt pub -h broker.example.com -p 8883 --protocol mqtts -u USER -P PASS -q 1 `
-  -t devices/BUS001/telemetry `
-  -m '{"deviceId":"BUS001","latitude":17.385,"longitude":78.486,"speed":35.5,"timestamp":"2026-12-03T10:30:00Z"}'
+  -t devices/CAFE001/telemetry `
+  -m '{"deviceId":"CAFE001","temperature":24.5,"humidity":48,"battery":92,"timestamp":"2026-12-03T10:30:00Z"}'
 ```
 
 4. Query PostgreSQL directly (`psql -U postgres -d mqtt_database`):
@@ -266,8 +266,8 @@ SELECT device_id, count(*) FROM mqtt_messages
 WHERE received_at > now() - interval '1 hour' GROUP BY device_id ORDER BY 2 DESC;
 
 -- normalized telemetry for one device
-SELECT recorded_at, latitude, longitude, speed, temperature, battery_level, additional_data
-FROM device_telemetry WHERE device_id = 'BUS001' ORDER BY recorded_at DESC LIMIT 20;
+SELECT recorded_at, temperature, humidity, battery_level, additional_data
+FROM device_telemetry WHERE device_id = 'CAFE001' ORDER BY recorded_at DESC LIMIT 20;
 
 -- device registry and liveness
 SELECT device_id, authorized, connection_status, last_seen_at FROM devices ORDER BY last_seen_at DESC NULLS LAST;
@@ -282,7 +282,7 @@ SELECT CASE raw_encoding WHEN 'base64' THEN decode(raw_payload, 'base64') ELSE c
 FROM mqtt_messages WHERE id = '...';
 ```
 
-5. Through the API: `GET /api/mqtt/statistics` and `GET /api/devices/BUS001/latest` (see below).
+5. Through the API: `GET /api/mqtt/statistics` and `GET /api/devices/CAFE001/latest` (see below).
 
 ## 8. REST API
 
@@ -367,7 +367,7 @@ npm run seed:cafeteria -- --name "Main Cafeteria - Block A" --location "Building
 ### Examples
 
 ```http
-GET /api/mqtt/messages?deviceId=BUS001&page=1&limit=2
+GET /api/mqtt/messages?deviceId=CAFE001&page=1&limit=2
 Authorization: Bearer eyJ...
 ```
 
@@ -376,9 +376,9 @@ Authorization: Bearer eyJ...
   "data": [
     {
       "id": "01a23b9a-5cf9-7453-9975-e4fd45fab1d7",
-      "topic": "devices/BUS001/telemetry",
-      "deviceId": "BUS001",
-      "payload": { "deviceId": "BUS001", "latitude": 17.385, "longitude": 78.486, "speed": 35.5, "timestamp": "2026-12-03T10:30:00Z" },
+      "topic": "devices/CAFE001/telemetry",
+      "deviceId": "CAFE001",
+      "payload": { "deviceId": "CAFE001", "temperature": 24.5, "humidity": 48, "battery": 92, "timestamp": "2026-12-03T10:30:00Z" },
       "rawEncoding": "utf8",
       "payloadFormat": "json",
       "payloadSize": 105,
@@ -398,19 +398,19 @@ Authorization: Bearer eyJ...
 ```
 
 ```http
-GET /api/devices/BUS001/latest
+GET /api/devices/CAFE001/latest
 ```
 
 ```json
 {
   "data": {
-    "device": { "deviceId": "BUS001", "connectionStatus": "online", "authorized": true, "lastSeenAt": "2026-12-03T11:11:41.913Z", "...": "..." },
+    "device": { "deviceId": "CAFE001", "connectionStatus": "online", "authorized": true, "lastSeenAt": "2026-12-03T11:11:41.913Z", "...": "..." },
     "latestMessage": { "...": "..." },
-    "latestTelemetry": { "latitude": 17.385, "longitude": 78.486, "speed": 35.5, "temperature": null, "recordedAt": "2026-12-03T10:30:00.000Z", "...": "..." },
+    "latestTelemetry": { "temperature": 24.5, "humidity": 48, "batteryLevel": 92, "latitude": null, "recordedAt": "2026-12-03T10:30:00.000Z", "...": "..." },
     "lastKnownValues": {
-      "latitude": { "value": 17.385, "recordedAt": "2026-12-03T10:30:00.000Z" },
-      "longitude": { "value": 78.486, "recordedAt": "2026-12-03T10:30:00.000Z" },
-      "speed": { "value": 35.5, "recordedAt": "2026-12-03T10:30:00.000Z" }
+      "temperature": { "value": 24.5, "recordedAt": "2026-12-03T10:30:00.000Z" },
+      "humidity": { "value": 48, "recordedAt": "2026-12-03T10:30:00.000Z" },
+      "batteryLevel": { "value": 92, "recordedAt": "2026-12-03T10:30:00.000Z" }
     }
   }
 }
@@ -460,8 +460,8 @@ WebSocket connections, so the token goes in the query string. Server logs redact
 const ws = new WebSocket(`wss://api.example.com/ws?token=${token}`);
 ws.onopen = () => ws.send(JSON.stringify({
   action: 'subscribe',
-  deviceIds: ['BUS001'],               // by device
-  topics: ['schoolkit/transport/#'],   // and/or MQTT topic filters ('#' = everything)
+  deviceIds: ['CAFE001'],               // by device
+  topics: ['bms/cafeteria/#'],   // and/or MQTT topic filters ('#' = everything)
 }));
 ws.onmessage = (e) => {
   const msg = JSON.parse(e.data);
@@ -477,17 +477,17 @@ Event sent **only after PostgreSQL has committed the message**:
   "event": "mqtt_message",
   "data": {
     "messageId": "01a23b9a-5cf9-7453-9975-e4fd45fab1d7",
-    "deviceId": "BUS001",
-    "topic": "devices/BUS001/telemetry",
+    "deviceId": "CAFE001",
+    "topic": "devices/CAFE001/telemetry",
     "messageType": "telemetry",
     "processingStatus": "processed",
-    "latitude": 17.385,
-    "longitude": 78.486,
-    "speed": 35.5,
+    "temperature": 24.5,
+    "humidity": 48,
+    "batteryLevel": 92,
     "receivedAt": "2026-12-03T11:11:41.913Z",
     "deviceTimestamp": "2026-12-03T10:30:00.000Z",
-    "telemetry": [{ "latitude": 17.385, "longitude": 78.486, "speed": 35.5, "...": "..." }],
-    "payload": { "deviceId": "BUS001", "latitude": 17.385, "...": "..." }
+    "telemetry": [{ "temperature": 24.5, "humidity": 48, "batteryLevel": 92, "...": "..." }],
+    "payload": { "deviceId": "CAFE001", "temperature": 24.5, "...": "..." }
   }
 }
 ```

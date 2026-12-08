@@ -125,7 +125,7 @@ export const envSchema = z
     MQTT_SUBSCRIPTION_ALLOWED_PREFIXES: csv,
 
     // ---------------------------------------------------------------- message processing
-    /** Topic patterns with a {deviceId} placeholder, e.g. schoolkit/transport/{deviceId}/location */
+    /** Topic patterns with a {deviceId} placeholder, e.g. bms/cafeteria/{deviceId}/telemetry */
     DEVICE_ID_TOPIC_PATTERNS: csv,
     /** Fixed device id per exact topic, e.g. BMS-TEST=Cafeteria_Counter_Status (for topics without an id level). */
     DEVICE_ID_TOPIC_MAP: csv.transform((entries, ctx) => {

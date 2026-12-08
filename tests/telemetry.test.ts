@@ -15,7 +15,7 @@ const normalizer = new TelemetryNormalizer({
 
 function processor(filters = ['devices/+/telemetry', 'devices/+/status', 'sensors/#']) {
   return new MessageProcessor({
-    deviceIdTopicPatterns: ['schoolkit/transport/{deviceId}/location'],
+    deviceIdTopicPatterns: ['bms/cafeteria/{deviceId}/telemetry'],
     deviceIdPayloadFields: ['deviceId', 'device_id'],
     deviceIdRegex: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$',
     messageIdFields: ['messageId'],
@@ -89,10 +89,10 @@ describe('payload parser', () => {
 describe('telemetry normalizer', () => {
   it('normalizes GPS data', () => {
     const r = normalizer.normalizeJson(
-      { deviceId: 'BUS001', latitude: 17.385, longitude: 78.486, speed: 35.5, timestamp: '2026-12-03T10:30:00Z' },
-      'devices/BUS001/telemetry',
+      { deviceId: 'CAFE001', latitude: 17.385, longitude: 78.486, speed: 35.5, timestamp: '2026-12-03T10:30:00Z' },
+      'devices/CAFE001/telemetry',
     );
-    expect(r.payloadDeviceId).toBe('BUS001');
+    expect(r.payloadDeviceId).toBe('CAFE001');
     expect(r.deviceTimestamp?.toISOString()).toBe('2026-12-03T10:30:00.000Z');
     expect(r.readings).toHaveLength(1);
     expect(r.readings[0]).toMatchObject({ latitude: 17.385, longitude: 78.486, speed: 35.5 });
@@ -167,21 +167,21 @@ describe('telemetry normalizer', () => {
 
 describe('message processor', () => {
   it('derives the device id from the subscription wildcard', () => {
-    const m = processor().prepare(envelope('devices/BUS001/telemetry', '{"latitude":17.385,"longitude":78.486}'));
-    expect(m.deviceId).toBe('BUS001');
+    const m = processor().prepare(envelope('devices/CAFE001/telemetry', '{"latitude":17.385,"longitude":78.486}'));
+    expect(m.deviceId).toBe('CAFE001');
     expect(m.status).toBe('processed');
     expect(m.messageType).toBe('telemetry');
   });
 
   it('uses explicit {deviceId} topic patterns', () => {
-    expect(processor().deviceIdFromTopic('schoolkit/transport/BUS42/location')).toBe('BUS42');
+    expect(processor().deviceIdFromTopic('bms/cafeteria/CAFE42/telemetry')).toBe('CAFE42');
   });
 
   it('falls back to the payload device id and flags mismatches', () => {
     const p = processor();
     expect(p.prepare(envelope('sensors/x/y', '{"deviceId":"SENSOR9","temperature":2}')).deviceId).toBe('SENSOR9');
-    const mismatch = p.prepare(envelope('devices/BUS001/telemetry', '{"deviceId":"BUS999","speed":1}'));
-    expect(mismatch.deviceId).toBe('BUS001');
+    const mismatch = p.prepare(envelope('devices/CAFE001/telemetry', '{"deviceId":"CAFE999","speed":1}'));
+    expect(mismatch.deviceId).toBe('CAFE001');
     expect(mismatch.issues.join()).toMatch(/differs from topic/);
   });
 
@@ -222,8 +222,8 @@ describe('message processor', () => {
 
 describe('topic utilities', () => {
   it('matches MQTT wildcards', () => {
-    expect(topicMatches('devices/+/telemetry', 'devices/BUS001/telemetry')).toBe(true);
-    expect(topicMatches('devices/+/telemetry', 'devices/BUS001/status')).toBe(false);
+    expect(topicMatches('devices/+/telemetry', 'devices/CAFE001/telemetry')).toBe(true);
+    expect(topicMatches('devices/+/telemetry', 'devices/CAFE001/status')).toBe(false);
     expect(topicMatches('sensors/#', 'sensors/a/b/c')).toBe(true);
     expect(topicMatches('sensors/#', 'sensors')).toBe(true);
     expect(topicMatches('#', '$SYS/broker')).toBe(false);

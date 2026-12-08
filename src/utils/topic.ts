@@ -44,7 +44,7 @@ export function topicMatches(filter: string, topic: string): boolean {
   return f.length === t.length;
 }
 
-/** Compiled device-id pattern such as "schoolkit/transport/{deviceId}/location". */
+/** Compiled device-id pattern such as "bms/cafeteria/{deviceId}/telemetry". */
 export interface DeviceIdPattern {
   source: string;
   filter: string;
@@ -63,7 +63,7 @@ export function compileDeviceIdPattern(pattern: string): DeviceIdPattern {
 
 /**
  * Extracts the value at the first single-level wildcard of a matching filter
- * (devices/+/telemetry + devices/BUS001/telemetry => BUS001).
+ * (devices/+/telemetry + devices/CAFE001/telemetry => CAFE001).
  */
 export function extractWildcardLevel(filter: string, topic: string): string | null {
   if (!topicMatches(filter, topic)) return null;

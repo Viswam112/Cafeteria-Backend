@@ -14,8 +14,8 @@ import { uuidv7 } from '../utils/ids.js';
  *
  * Connect:   ws(s)://host/ws?token=<JWT>    (or Authorization: Bearer <JWT>)
  * Client -> server:
- *   {"action":"subscribe","deviceIds":["BUS001"],"topics":["devices/+/telemetry"]}
- *   {"action":"unsubscribe","deviceIds":["BUS001"]}
+ *   {"action":"subscribe","deviceIds":["CAFE001"],"topics":["devices/+/telemetry"]}
+ *   {"action":"unsubscribe","deviceIds":["CAFE001"]}
  *   {"action":"ping"}
  * Server -> client:
  *   {"event":"connected","data":{...}}
