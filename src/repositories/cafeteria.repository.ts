@@ -9,7 +9,9 @@ export const HISTORY_INTERVALS = {
   '30m': '30 minutes',
   '1h': '1 hour',
   '1d': '1 day',
+  '1w': '7 days',
 } as const;
+// Buckets are binned from a Monday origin (TIMESTAMP '2000-01-03'), so weekly buckets run Monday–Sunday.
 export type HistoryInterval = keyof typeof HISTORY_INTERVALS;
 
 export const HISTORY_INTERVAL_MS: Record<HistoryInterval, number> = {
@@ -19,6 +21,7 @@ export const HISTORY_INTERVAL_MS: Record<HistoryInterval, number> = {
   '30m': 1_800_000,
   '1h': 3_600_000,
   '1d': 86_400_000,
+  '1w': 604_800_000,
 };
 
 export interface HistoryRange {
@@ -125,7 +128,7 @@ export class CafeteriaRepository {
   occupancyHistory(r: HistoryRange) {
     const step = HISTORY_INTERVALS[r.interval];
     return this.db.$queryRaw<OccupancyBucketRow[]>`
-      SELECT date_bin(${step}::interval, recorded_at AT TIME ZONE ${r.timeZone}, TIMESTAMP '2000-01-01') AT TIME ZONE ${r.timeZone} AS bucket,
+      SELECT date_bin(${step}::interval, recorded_at AT TIME ZONE ${r.timeZone}, TIMESTAMP '2000-01-03') AT TIME ZONE ${r.timeZone} AS bucket,
              avg(total_occupancy)::float8 AS avg,
              min(total_occupancy)         AS min,
              max(total_occupancy)         AS max,
@@ -140,7 +143,7 @@ export class CafeteriaRepository {
   counterHistory(r: HistoryRange, maxQueue: number) {
     const step = HISTORY_INTERVALS[r.interval];
     return this.db.$queryRaw<CounterBucketRow[]>`
-      SELECT date_bin(${step}::interval, recorded_at AT TIME ZONE ${r.timeZone}, TIMESTAMP '2000-01-01') AT TIME ZONE ${r.timeZone} AS bucket,
+      SELECT date_bin(${step}::interval, recorded_at AT TIME ZONE ${r.timeZone}, TIMESTAMP '2000-01-03') AT TIME ZONE ${r.timeZone} AS bucket,
              counter,
              avg(queue_count)::float8 AS avg,
              min(queue_count)         AS min,
@@ -205,7 +208,7 @@ export class CafeteriaRepository {
                END AS d
         FROM peaks
       )
-      SELECT date_bin(${step}::interval, recorded_at AT TIME ZONE ${r.timeZone}, TIMESTAMP '2000-01-01') AT TIME ZONE ${r.timeZone} AS bucket,
+      SELECT date_bin(${step}::interval, recorded_at AT TIME ZONE ${r.timeZone}, TIMESTAMP '2000-01-03') AT TIME ZONE ${r.timeZone} AS bucket,
              entrance,
              COALESCE(sum(d) FILTER (WHERE dir = 'in'), 0)::bigint  AS flow_in,
              COALESCE(sum(d) FILTER (WHERE dir = 'out'), 0)::bigint AS flow_out,
